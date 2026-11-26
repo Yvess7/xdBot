@@ -25,17 +25,17 @@ class $modify(CCMenu) {
 	}
 };
 
-void LoadMacroLayer::open(geode::Popup<>* layer, geode::Popup<>* layer2, bool autosaves) {
-	std::filesystem::path path = Mod::get()->getSettingValue<std::filesystem::path>("macros_folder");
+void LoadMacroLayer::open(geode::Popup* layer, geode::Popup* layer2, bool autosaves) {
+	asp::fs::Path path = Mod::get()->getSettingValue<asp::fs::Path>("macros_folder");
 
-	if (!std::filesystem::exists(path)) {
+	if (!path.exists()) {
 		if (utils::file::createDirectoryAll(path).isErr())
 			return FLAlertLayer::create("Error", "There was an error getting the folder. ID: 6", "Ok")->show();
 	}
 
-	path = Mod::get()->getSettingValue<std::filesystem::path>("autosaves_folder");
+	path = Mod::get()->getSettingValue<asp::fs::Path>("autosaves_folder");
 
-	if (!std::filesystem::exists(path)) {
+	if (!path.exists()) {
 		if (utils::file::createDirectoryAll(path).isErr())
 			return FLAlertLayer::create("Error", "There was an error getting the folder. ID: 61", "Ok")->show();
 	}
@@ -45,8 +45,8 @@ void LoadMacroLayer::open(geode::Popup<>* layer, geode::Popup<>* layer2, bool au
 	layerReal->show();
 }
 
-void LoadMacroLayer::textChanged(CCTextInputNode* node) {
-	search = Utils::toLower(node->getString());
+void LoadMacroLayer::onSearchChanged(std::string const& text) {
+	search = Utils::toLower(text);
 	if (search != "") {
 		searchOff->setVisible(true);
 		searchOff->setOpacity(184);
@@ -126,9 +126,9 @@ void LoadMacroLayer::onSelectAll(CCObject* obj) {
 	}
 }
 
-LoadMacroLayer* LoadMacroLayer::create(geode::Popup<>* layer, geode::Popup<>* layer2, bool autosaves) {
+LoadMacroLayer* LoadMacroLayer::create(geode::Popup* layer, geode::Popup* layer2, bool autosaves) {
 	LoadMacroLayer* ret = new LoadMacroLayer();
-	if (ret->initAnchored(385, 291, layer, layer2, autosaves, Utils::getTexture().c_str())) {
+	if (ret->Popup::init(385, 291, Utils::getTexture().c_str()) && ret->setup(layer, layer2, autosaves)) {
 		ret->autorelease();
 		return ret;
 	}
@@ -144,77 +144,78 @@ void LoadMacroLayer::onImportMacro(CCObject*) {
 	textFilter.files = { "*.gdr", "*.xd", "*.json" };
 	fileOptions.filters.push_back(textFilter);
 
-	file::pick(file::PickMode::OpenFile, { dirs::getGameDir(), { textFilter } }).listen([this](Result<std::filesystem::path>* res) {
-		if (res->isOk()) {
-			std::filesystem::path path = res->unwrapOrDefault();
+	m_pickTask.spawn(
+		file::pick(file::PickMode::OpenFile, { dirs::getGameDir(), { textFilter } }),
+		[this](file::PickResult res) {
+			if (res.isOk()) {
+				if (auto pathOpt = res.unwrap(); pathOpt.has_value()) {
+					asp::fs::Path path = std::move(pathOpt.value());
 
-			auto& g = Global::get();
-			Macro tempMacro;
+					auto& g = Global::get();
+					Macro tempMacro;
 
-			if (path.extension() == ".xd") {
-				tempMacro = Macro::XDtoGDR(path);
+					if (path.extension() == "xd") {
+						tempMacro = Macro::XDtoGDR(path);
 
-				if (tempMacro.description == "fail")
-					return FLAlertLayer::create("Error", "There was an error importing this macro. ID: 46", "Ok")->show();
+						if (tempMacro.description == "fail")
+							return FLAlertLayer::create("Error", "There was an error importing this macro. ID: 46", "Ok")->show();
 
-			}
-			else {
+					}
+					else {
 
-				std::ifstream f(path, std::ios::binary);
+						auto readRes = asp::fs::read(path);
+						if (readRes.isErr())
+							return FLAlertLayer::create("Error", "There was an error importing this macro. ID: 46", "Ok")->show();
 
-				f.seekg(0, std::ios::end);
-				size_t fileSize = f.tellg();
-				f.seekg(0, std::ios::beg);
+						std::vector<std::uint8_t> macroData = readRes.unwrap();
 
-				std::vector<std::uint8_t> macroData(fileSize);
+						tempMacro = Macro::importData(macroData);
 
-				f.read(reinterpret_cast<char*>(macroData.data()), fileSize);
-				f.close();
+					}
 
-				tempMacro = Macro::importData(macroData);
+					bool xdMacro = path.extension() == "xd";
 
-			}
+					int iterations = 0;
 
-			bool xdMacro = path.extension() == ".xd";
+					std::string filename = path.filename().value_or(asp::fs::PathView{}).string();
+					std::string name = filename.substr(0, filename.find_last_of('.'));
 
-			int iterations = 0;
+					asp::fs::Path newPath = Mod::get()->getSettingValue<asp::fs::Path>("macros_folder") / name;
 
-			std::string name = path.filename().string().substr(0, path.filename().string().find_last_of('.'));
+					std::string pathString = newPath.string();
 
-			std::filesystem::path newPath = Mod::get()->getSettingValue<std::filesystem::path>("macros_folder") / name;
+					while (asp::fs::exists(asp::fs::Path(pathString + ".gdr.json"))) {
+						iterations++;
 
-			std::string pathString = newPath.string();
+						if (iterations > 1) {
+							int length = 3 + std::to_string(iterations - 1).length();
+							pathString.erase(pathString.length() - length, length);
+						}
 
-			while (std::filesystem::exists(pathString + ".gdr.json")) {
-				iterations++;
+						pathString += fmt::format(" ({})", std::to_string(iterations));
+					}
 
-				if (iterations > 1) {
-					int length = 3 + std::to_string(iterations - 1).length();
-					pathString.erase(pathString.length() - length, length);
+					pathString += ".gdr.json";
+
+					std::ofstream f2(Utils::widen(pathString), std::ios::binary);
+					auto data = tempMacro.exportData(true);
+
+					f2.write(reinterpret_cast<const char*>(data.data()), data.size());
+					f2.close();
+
+					this->reloadList(0);
+
+					if (xdMacro)
+						FLAlertLayer::create("Warning", "<cl>.xd</c> extension macros may not function correctly in this version.", "Ok")->show();
+
+					Notification::create("Macro Imported", NotificationIcon::Success)->show();
 				}
-
-				pathString += fmt::format(" ({})", std::to_string(iterations));
 			}
-
-			pathString += ".gdr.json";
-
-			std::ofstream f2(Utils::widen(pathString), std::ios::binary);
-			auto data = tempMacro.exportData(true);
-
-			f2.write(reinterpret_cast<const char*>(data.data()), data.size());
-			f2.close();
-
-			this->reloadList(0);
-
-			if (xdMacro)
-				FLAlertLayer::create("Warning", "<cl>.xd</c> extension macros may not function correctly in this version.", "Ok")->show();
-
-			Notification::create("Macro Imported", NotificationIcon::Success)->show();
 		}
-		});
+	);
 }
 
-bool LoadMacroLayer::setup(geode::Popup<>* layer, geode::Popup<>* layer2, bool autosaves) {
+bool LoadMacroLayer::setup(geode::Popup* layer, geode::Popup* layer2, bool autosaves) {
 
 	#ifdef GEODE_IS_ANDROID
 	invertSort = true;
@@ -233,7 +234,7 @@ bool LoadMacroLayer::setup(geode::Popup<>* layer, geode::Popup<>* layer2, bool a
 
 	setTitle(isMerge ? "Merge Macro" : "Load Macro");
 	m_title->setPositionY(m_title->getPositionY() + 5);
-    m_closeBtn->getNormalImage()->setScale(0.6f);
+    if (auto spr = m_closeBtn->getDisplayNode()) spr->setScale(0.6f);
 
 	cocos2d::CCPoint offset = (CCDirector::sharedDirector()->getWinSize() - m_mainLayer->getContentSize()) / 2;
     m_mainLayer->setPosition(m_mainLayer->getPosition() - offset);
@@ -255,7 +256,7 @@ bool LoadMacroLayer::setup(geode::Popup<>* layer, geode::Popup<>* layer2, bool a
 
 		searchInput = TextInput::create(235, "Search Macro", "bigFont.fnt");
 		searchInput->setPositionY(100);
-		searchInput->setDelegate(this);
+		searchInput->setCallback([this](std::string const& str) { this->onSearchChanged(str); });
 		menu->addChild(searchInput);
 
 		CCSprite* emptyBtn = CCSprite::createWithSpriteFrameName("GJ_plainBtn_001.png");
@@ -413,18 +414,19 @@ void LoadMacroLayer::updateSort(CCObject*) {
 void LoadMacroLayer::addList(bool refresh, float prevScroll) {
 	cocos2d::CCSize winSize = cocos2d::CCDirector::sharedDirector()->getWinSize();
 
-	std::filesystem::path path = Mod::get()->getSettingValue<std::filesystem::path>(isAutosaves ? "autosaves_folder" : "macros_folder");
-	std::vector<std::filesystem::path> macros = file::readDirectory(path).unwrapOrDefault();
+	asp::fs::Path path = Mod::get()->getSettingValue<asp::fs::Path>(isAutosaves ? "autosaves_folder" : "macros_folder");
+	std::vector<asp::fs::Path> macros = file::readDirectory(path).unwrapOrDefault();
 
 	CCArray* cells = CCArray::create();
 
 	for (int i = invertSort ? macros.size() - 1 : 0; invertSort ? i >= 0 : i < macros.size(); invertSort ? --i : ++i) {
 
-		if (macros[i].extension() != ".gdr" && macros[i].extension() != ".xd" && macros[i].extension() != ".json") continue;
+		if (macros[i].extension() != "gdr" && macros[i].extension() != "xd" && macros[i].extension() != "json") continue;
 
-		std::string name = macros[i].filename().string().substr(0, macros[i].filename().string().find_last_of('.'));
+		std::string filename = macros[i].filename().value_or(asp::fs::PathView{}).string();
+		std::string name = filename.substr(0, filename.find_last_of('.'));
 
-		if (macros[i].extension() == ".json")
+		if (macros[i].extension() == "json")
 			name = name.substr(0, name.find_last_of('.'));
 
 		if (Utils::toLower(name).find(search) == std::string::npos && search != "") continue;
@@ -458,14 +460,12 @@ void LoadMacroLayer::addList(bool refresh, float prevScroll) {
 
 	cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color");
 
-	CCArray* children = contentLayer->getChildren();
-	CCObject* child;
 	int it = 0;
 
 	cocos2d::ccColor3B color1 = ccc3(std::max(0, color.r - 70), std::max(0, color.g - 70), std::max(0, color.b - 70));
 	cocos2d::ccColor3B color2 = ccc3(std::max(0, color.r - 55), std::max(0, color.g - 55), std::max(0, color.b - 55));
 
-	CCARRAY_FOREACH(children, child) {
+	for (CCNode* child : contentLayer->getChildrenExt()) {
 		if (GenericListCell* cell = typeinfo_cast<GenericListCell*>(child)) {
 			allMacros.push_back(static_cast<MacroCell*>(cell->getChildren()->objectAtIndex(2)));
 
@@ -546,7 +546,7 @@ void LoadMacroLayer::addList(bool refresh, float prevScroll) {
 	}
 }
 
-MacroCell* MacroCell::create(std::filesystem::path path, std::string name, std::time_t date, geode::Popup<>* menuLayer, geode::Popup<>* mergeLayer, CCLayer* loadLayer) {
+MacroCell* MacroCell::create(asp::fs::Path path, std::string name, std::time_t date, geode::Popup* menuLayer, geode::Popup* mergeLayer, CCLayer* loadLayer) {
 	MacroCell* ret = new MacroCell();
 	if (!ret->init(path, name, date, menuLayer, mergeLayer, loadLayer)) {
 		delete ret;
@@ -557,7 +557,7 @@ MacroCell* MacroCell::create(std::filesystem::path path, std::string name, std::
 	return ret;
 }
 
-bool MacroCell::init(std::filesystem::path path, std::string name, std::time_t date, geode::Popup<>* menuLayer, geode::Popup<>* mergeLayer, CCLayer* loadLayer) {
+bool MacroCell::init(asp::fs::Path path, std::string name, std::time_t date, geode::Popup* menuLayer, geode::Popup* mergeLayer, CCLayer* loadLayer) {
 
 	this->path = path;
 	this->date = date;
@@ -601,11 +601,11 @@ bool MacroCell::init(std::filesystem::path path, std::string name, std::time_t d
 #ifdef GEODE_IS_WINDOWS
 	std::string subText = Utils::formatTime(date) + " | ";
 
-	subText += autosave ? "Auto Save" : path.extension().string();
+	subText += autosave ? "Auto Save" : ("." + std::string(path.extension().value_or("")));
 
 	lbl = CCLabelBMFont::create(subText.c_str(), "chatFont.fnt");
 #else
-	std::string subText = autosave ? "Auto Save" : path.extension().string();
+	std::string subText = autosave ? "Auto Save" : ("." + std::string(path.extension().value_or("")));
 
 	lbl = CCLabelBMFont::create(subText.c_str(), "chatFont.fnt");
 #endif
@@ -656,7 +656,7 @@ void MacroCell::handleLoad() {
 	Macro newMacro;
 	Macro oldMacro = g.macro;
 
-	if (path.extension() == ".xd") {
+	if (path.extension() == "xd") {
 		if (!Macro::loadXDFile(path)) {
 			if (!isMerge)
 				return FLAlertLayer::create("Error", "There was an error loading this macro. ID: 45", "Ok")->show();
@@ -670,16 +670,15 @@ void MacroCell::handleLoad() {
 			g.macro = oldMacro;
 	}
 	else {
-		std::ifstream f(path.string(), std::ios::binary);
+		auto readRes = asp::fs::read(path);
+		if (readRes.isErr()) {
+			if (!isMerge)
+				return FLAlertLayer::create("Error", "There was an error loading this macro. ID: 45", "Ok")->show();
+			else
+				return;
+		}
 
-		f.seekg(0, std::ios::end);
-		size_t fileSize = f.tellg();
-		f.seekg(0, std::ios::beg);
-
-		std::vector<std::uint8_t> macroData(fileSize);
-
-		f.read(reinterpret_cast<char*>(macroData.data()), fileSize);
-		f.close();
+		std::vector<std::uint8_t> macroData = readRes.unwrap();
 
 		newMacro = Macro::importData(macroData);
 	}
@@ -715,7 +714,7 @@ void MacroCell::handleLoad() {
 	RecordLayer* newLayer = nullptr;
 
 	if (RecordLayer* layer = typeinfo_cast<RecordLayer*>(menuLayer)) {
-		layer->keyBackClicked();
+		layer->onClose(nullptr);
 		newLayer = RecordLayer::openMenu(true);
 	}
 
@@ -736,7 +735,7 @@ void MacroCell::handleLoad() {
 		}
 	}
 
-	if (path.extension() == ".xd")
+	if (path.extension() == "xd")
 		FLAlertLayer::create("Warning", "<cl>.xd</c> extension macros may not function correctly in this version.", "Ok")->show();
 
 	Notification::create("Macro Loaded", NotificationIcon::Success)->show();
@@ -773,9 +772,7 @@ void MacroCell::onDelete(CCObject*) {
 }
 
 void MacroCell::deleteMacro(bool reload) {
-	std::error_code ec;
-	std::filesystem::remove(path, ec);
-	if (ec) {
+	if (asp::fs::remove(path).isErr()) {
 		return FLAlertLayer::create("Error", "There was an error deleting this macro. ID: 7", "Ok")->show();
 	}
 	else {

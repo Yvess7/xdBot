@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../includes.hpp"
+#include <Geode/utils/Keyboard.hpp>
 
 const std::unordered_map<int, std::string> btnNames = { {1, "Jump"}, {2, "Left"}, {3, "Right"},{4, "Jump"}, {5, "Left"}, {6, "Right"} };
 
@@ -11,23 +12,25 @@ struct InputText {
     std::string action;
 };
 
-class MacroEditLayer : public geode::Popup<>, public TextInputDelegate {
+class MacroEditLayer : public geode::Popup {
 
 private:
     
     bool setup();
 
-    void onClose(CCObject*) override;
-
     void keyBackClicked() override {
         onClose(nullptr);
     }
 
-    void textChanged(CCTextInputNode* input) override;
+#ifdef GEODE_IS_WINDOWS
+    geode::ListenerHandle m_mouseMoveListener;
+#endif
 
     ~MacroEditLayer() override;
     
 public:
+
+    void onClose(CCObject*) override;
 
     STATIC_CREATE(MacroEditLayer, 438, 247)
     

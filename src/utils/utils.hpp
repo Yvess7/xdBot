@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include "../includes.hpp"
@@ -7,7 +6,7 @@ class Utils {
 public:
     static std::string toLower(std::string str);
 
-    static std::time_t getFileCreationTime(const std::filesystem::path& path);
+    static std::time_t getFileCreationTime(const asp::fs::Path& path);
 
     static std::string formatTime(std::time_t time);
 
@@ -15,7 +14,7 @@ public:
 
     static std::string getSimplifiedString(std::string str);
 
-    static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);
+    static void setBackgroundColor(cocos2d::CCNodeRGBA* bg);
 
     static std::vector<std::string> splitByChar(std::string str, char splitChar);
 

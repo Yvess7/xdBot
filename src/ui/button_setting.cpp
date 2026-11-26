@@ -52,10 +52,6 @@ protected:
         
         return true;
     }
-    
-    void updateState(CCNode* invoker) override {
-        SettingNodeV3::updateState(invoker);
-    }
 
     void onButton(CCObject*) {
         CCArray* children = CCDirector::sharedDirector()->getRunningScene()->getChildren();
@@ -69,6 +65,10 @@ protected:
     void onResetToDefault() override {}
 
 public:
+    void updateState(CCNode* invoker) override {
+        SettingNodeV3::updateState(invoker);
+    }
+
     static MyButtonSettingNodeV3* create(std::shared_ptr<MyButtonSettingV3> setting, float width) {
         auto ret = new MyButtonSettingNodeV3();
         if (ret && ret->init(setting, width)) {

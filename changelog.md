@@ -1,3 +1,7 @@
+# v2.5.Yves(0)
+
+* Ported mod from geode 4.4.0 to 6.0.0 by Yves
+
 # v2.4.1
 
 * Added Auto Clicker keybind.

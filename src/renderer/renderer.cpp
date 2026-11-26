@@ -12,7 +12,6 @@
 #include <Geode/utils/web.hpp>
 
 #include <sstream>
-#include <filesystem>
 #include <fstream>
 
 class $modify(CCParticleSystemQuad) {
@@ -79,11 +78,13 @@ class $modify(EndLevelLayer) {
 
 class $modify(FMODAudioEngine) {
 
-    int playEffect(gd::string path, float speed, float p2, float volume) {
+    int playEffect(std::string path, float speed, float p2, float volume) {
         if (path == "explode_11.ogg" && Global::get().renderer.recording) return 0;
 
         if (path != "playSound_01.ogg" || !Global::get().renderer.recordingAudio)
             return FMODAudioEngine::playEffect(path, speed, p2, volume);
+
+        return 0;
     }
 
 };
@@ -147,8 +148,8 @@ bool Renderer::shouldUseAPI() {
     #ifdef GEODE_IS_WINDOWS
 
     bool foundApi = Loader::get()->isModLoaded("eclipse.ffmpeg-api");
-    std::filesystem::path ffmpegPath = Mod::get()->getSettingValue<std::filesystem::path>("ffmpeg_path");
-    bool foundExe = std::filesystem::exists(ffmpegPath) && ffmpegPath.filename().string() == "ffmpeg.exe";
+    asp::fs::Path ffmpegPath = Mod::get()->getSettingValue<asp::fs::Path>("ffmpeg_path");
+    bool foundExe = ffmpegPath.exists() && ffmpegPath.filename() == asp::fs::PathView("ffmpeg.exe");
 
     return !foundExe && foundApi;
 
@@ -168,8 +169,8 @@ bool Renderer::toggle() {
     }
 
     bool foundApi = Loader::get()->isModLoaded("eclipse.ffmpeg-api");
-    std::filesystem::path ffmpegPath = Mod::get()->getSettingValue<std::filesystem::path>("ffmpeg_path");
-    bool foundExe = std::filesystem::exists(ffmpegPath) && ffmpegPath.filename().string() == "ffmpeg.exe";
+    asp::fs::Path ffmpegPath = Mod::get()->getSettingValue<asp::fs::Path>("ffmpeg_path");
+    bool foundExe = ffmpegPath.exists() && ffmpegPath.filename() == asp::fs::PathView("ffmpeg.exe");
 
     g.renderer.usingApi = Renderer::shouldUseAPI();
 
@@ -207,9 +208,9 @@ bool Renderer::toggle() {
             return false;
         }
 
-        std::filesystem::path path = Mod::get()->getSettingValue<std::filesystem::path>("render_folder");
+        asp::fs::Path path = Mod::get()->getSettingValue<asp::fs::Path>("render_folder");
 
-        if (std::filesystem::exists(path))
+        if (path.exists())
             g.renderer.start();
         else {
             if (utils::file::createDirectoryAll(path).isOk())
@@ -252,7 +253,7 @@ void Renderer::start() {
     auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
     
     std::string filename = fmt::format("render_{}_{}{}", std::string_view(pl->m_level->m_levelName), std::to_string(timestamp), extension);
-    std::string path = (Mod::get()->getSettingValue<std::filesystem::path>("render_folder") / filename).string();
+    std::string path = (Mod::get()->getSettingValue<asp::fs::Path>("render_folder") / filename).string();
 
     width = std::stoi(mod->getSavedValue<std::string>("render_width2"));
     height = std::stoi(mod->getSavedValue<std::string>("render_height"));
@@ -415,7 +416,7 @@ void Renderer::start() {
         });
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-        if ((SFXVolume == 0.f && musicVolume == 0.f) || audioMode == AudioMode::Off || (audioMode == AudioMode::Song && !std::filesystem::exists(songFile)) || (audioMode == AudioMode::Record && !std::filesystem::exists("fmodoutput.wav"))) {
+        if ((SFXVolume == 0.f && musicVolume == 0.f) || audioMode == AudioMode::Off || (audioMode == AudioMode::Song && !asp::fs::exists(songFile)) || (audioMode == AudioMode::Record && !asp::fs::exists("fmodoutput.wav"))) {
             if (audioMode != AudioMode::Off) {
                 Loader::get()->queueInMainThread([] {
                     FLAlertLayer::create("Error", "Song File not found.", "Ok")->show();
@@ -435,8 +436,9 @@ void Renderer::start() {
             return;
         }
 
-        std::filesystem::path tempPath = std::filesystem::path(path).parent_path() / ("temp_" + std::filesystem::path(path).filename().string());
-        std::filesystem::path tempPathAudio = (Mod::get()->getSaveDir() / "temp_audio_file.wav");
+        asp::fs::Path outputPath(path);
+        asp::fs::Path tempPath = outputPath.parent().value_or(asp::fs::PathView{}) / fmt::format("temp_{}", outputPath.filename().value_or(asp::fs::PathView{}).view());
+        asp::fs::Path tempPathAudio = Mod::get()->getSaveDir() / "temp_audio_file.wav";
 
         if (usingApi) {
             std::string file = audioMode == AudioMode::Song ? songFile : "fmodoutput.wav";
@@ -462,14 +464,10 @@ void Renderer::start() {
                 log::info("Executing (Fade Out): {}", command);
                 process = subprocess::Popen(command);
                 if (!process.close()) {
-                    std::error_code ec;
-                    std::filesystem::remove(path, ec);
-                    if (ec) log::warn("Failed to remove old render file.");
-                    else {
-                        ec.clear();
-                        std::filesystem::rename(path + "_temp" + extension, path, ec);
-                        if (ec) log::warn("Failed to rename temp render file.");
-                    }
+                    if (asp::fs::remove(asp::fs::Path(path)).isOk()) {
+                        if (asp::fs::rename(asp::fs::Path(path + "_temp" + extension), asp::fs::Path(path)).isErr())
+                            log::warn("Failed to rename temp render file.");
+                    } else log::warn("Failed to remove old render file.");
                 } else log::debug("Fade Out Error xD");
             }
 
@@ -501,7 +499,7 @@ void Renderer::start() {
                         fadeOutVideo ? fadeOutStart : totalTime - timeAfter - 3.5f
                     );
 
-                std::filesystem::path file = audioMode == AudioMode::Song ? songFile : tempPathAudio;
+                asp::fs::Path file = audioMode == AudioMode::Song ? asp::fs::Path(songFile) : tempPathAudio;
                 float offset = audioMode == AudioMode::Song ? songOffset : (isPlatformer ? 0.28f : 0.f);
 
                 if (!extraAudioArgs.empty()) extraAudioArgs += " ";
@@ -536,22 +534,15 @@ void Renderer::start() {
             #endif 
         }
 
-        std::error_code ec;
-        std::filesystem::remove(Utils::widen(path), ec);
-        if (ec) log::warn("Failed to remove old render file.");
-        else {
-            ec.clear();
-            std::filesystem::rename(tempPath, Utils::widen(path), ec);
-            if (ec) log::warn("Failed to rename temp render file.");
+        if (asp::fs::remove(asp::fs::Path(path)).isErr()) {
+            log::warn("Failed to remove old render file.");
+        } else {
+            if (asp::fs::rename(tempPath, asp::fs::Path(path)).isErr())
+                log::warn("Failed to rename temp render file.");
         }
 
-        ec.clear();
-        std::filesystem::remove(tempPathAudio, ec);
-        if (ec) log::warn("Failed to remove temp audio file.");
-
-        ec.clear();
-        std::filesystem::remove("fmodoutput.wav", ec);
-        if (ec) log::warn("Failed to remove fmod audio file.");
+        if (asp::fs::remove(tempPathAudio).isErr()) log::warn("Failed to remove temp audio file.");
+        if (asp::fs::remove(asp::fs::Path("fmodoutput.wav")).isErr()) log::warn("Failed to remove fmod audio file.");
 
         Loader::get()->queueInMainThread([] {
             Notification::create("Render Saved With Audio", NotificationIcon::Success)->show();
@@ -772,8 +763,8 @@ void Renderer::startAudio(PlayLayer* pl) {
     if (dontRecordAudio) return;
 
     if (pl->m_levelEndAnimationStarted && endLevelLayer != nullptr) {
-        CCKeyboardDispatcher::get()->dispatchKeyboardMSG(enumKeyCodes::KEY_Space, true, false);
-        CCKeyboardDispatcher::get()->dispatchKeyboardMSG(enumKeyCodes::KEY_Space, false, false);
+        CCKeyboardDispatcher::get()->dispatchKeyboardMSG(enumKeyCodes::KEY_Space, true, false, 0.0);
+        CCKeyboardDispatcher::get()->dispatchKeyboardMSG(enumKeyCodes::KEY_Space, false, false, 0.0);
     }
     else if (!pl->m_levelEndAnimationStarted) {
 

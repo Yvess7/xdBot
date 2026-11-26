@@ -2,10 +2,7 @@
 #include "ui/game_ui.hpp"
 
 #include <Geode/modify/CCTextInputNode.hpp>
-
-#ifdef GEODE_IS_WINDOWS
-#include <geode.custom-keybinds/include/Keybinds.hpp>
-#endif
+#include <Geode/binding/GJKeybindManager.hpp>
 
 #include <random>
 
@@ -59,11 +56,11 @@ bool Global::hasIncompatibleMods() {
   #ifdef GEODE_IS_WINDOWS
 
   if (Mod* mod = Loader::get()->getLoadedMod("tobyadd.gdh")) {
-    std::filesystem::path configPath = mod->getSaveDir() / "config.json";
+    asp::fs::Path configPath = mod->getSaveDir() / "config.json";
 	  using namespace nlohmann;
 
-    if (std::filesystem::exists(configPath)) {
-      std::ifstream jsonFile(configPath);
+    if (configPath.exists()) {
+      std::ifstream jsonFile(configPath.string());
       if (jsonFile.is_open()) {
         json jsonData;
         jsonFile >> jsonData;
@@ -78,17 +75,17 @@ bool Global::hasIncompatibleMods() {
   #else
 
   if (Mod* mod = Loader::get()->getLoadedMod("tobyadd.gdh_mobile")) {
-    std::filesystem::path configPath = mod->getSaveDir() / "config.json";
+    asp::fs::Path configPath = mod->getSaveDir() / "config.json";
 	  using namespace nlohmann;
     
-    if (std::filesystem::exists(configPath)) {
-      std::ifstream jsonFile(configPath);
+    if (configPath.exists()) {
+      std::ifstream jsonFile(configPath.string());
       if (jsonFile.is_open()) {
         json jsonData;
         jsonFile >> jsonData;
         if (jsonData.contains("fps_value")) {
           if (jsonData["fps_value"] != 240)
-            settingsToDisable.push_back("<cr>TPS Bypass (GDH)</c>");
+            settingsToDisable.push_back("<cr>FPS Bypass (GDH)</c>");
         }
       }
     }
@@ -187,20 +184,19 @@ int Global::getCurrentFrame(bool editor) {
 
 void Global::updateKeybinds() {
 #ifdef GEODE_IS_WINDOWS
-
   auto& g = Global::get();
+  auto* km = GJKeybindManager::sharedState();
+  g.allKeybinds.clear();
   for (size_t i = 0; i < 6; i++) {
-    auto keys = keybinds::BindManager::get()->getBindsFor(buttonIDs[i]);
-    std::vector<int> keysInts = {};
-
-    for (size_t j = 0; j < keys.size(); j++) {
-      keysInts.push_back(keys[j]->getHash());
-      g.allKeybinds.insert(keys[j]->getHash());
-    }
-
     g.keybinds[i].clear();
-    for (int k = 0; k < keysInts.size(); k++)
-      g.keybinds[i].push_back(keysInts[k]);
+    if (!km) continue;
+    // Actions 10001..10006 are Jump P1, Move Left P1, Move Right P1, Jump P2, Move Left P2, Move Right P2
+    for (int chord : km->chordsForAction(10001 + static_cast<int>(i))) {
+      if (GJKeybindManager::isControllerChord(chord)) continue;
+      int key = chord & 0xffff;
+      g.keybinds[i].push_back(key);
+      g.allKeybinds.insert(key);
+    }
   }
 #endif
 }
@@ -230,7 +226,7 @@ void Global::updateSeed(bool isRestart) {
     }
 
 #ifdef GEODE_IS_WINDOWS
-    *(uintptr_t*)((char*)geode::base::get() + seedAddr) = finalSeed;
+    GameToolbox::fast_srand(finalSeed);
 #else
     GameToolbox::fast_srand(finalSeed);
 #endif
@@ -240,7 +236,7 @@ void Global::updateSeed(bool isRestart) {
 
   if (isRestart && g.state == state::recording) {
 #ifdef GEODE_IS_WINDOWS
-    g.macro.seed = *(uintptr_t*)((char*)geode::base::get() + seedAddr);
+    g.macro.seed = GameToolbox::getfast_srand();
 #else
     g.macro.seed = 0;
 #endif
@@ -334,9 +330,7 @@ void Global::frameStepperOff() {
 }
 
 PauseLayer* Global::getPauseLayer() {
-  CCArray* children = CCDirector::sharedDirector()->getRunningScene()->getChildren();
-  CCObject* child;
-  CCARRAY_FOREACH(children, child) {
+  for (CCNode* child : CCDirector::sharedDirector()->getRunningScene()->getChildrenExt()) {
     if (PauseLayer* pauseLayer = typeinfo_cast<PauseLayer*>(child))
       return pauseLayer;
   }
@@ -353,8 +347,8 @@ $execute{
   }
 
   if (!g.mod->setSavedValue("defaults_set_12", true)) {
-    g.mod->setSettingValue<std::filesystem::path>("macros_folder", g.mod->getSaveDir() / "macros");
-    g.mod->setSettingValue<std::filesystem::path>("autosaves_folder", g.mod->getSaveDir() / "autosaves");
+    g.mod->setSettingValue<asp::fs::Path>("macros_folder", g.mod->getSaveDir() / "macros");
+    g.mod->setSettingValue<asp::fs::Path>("autosaves_folder", g.mod->getSaveDir() / "autosaves");
   }
 
   #ifdef GEODE_IS_ANDROID
@@ -396,7 +390,7 @@ $execute{
   }
 
   if (!g.mod->setSavedValue("defaults_set3", true)) {
-    g.mod->setSettingValue<std::filesystem::path>("render_folder", g.mod->getSaveDir() / "renders");
+    g.mod->setSettingValue<asp::fs::Path>("render_folder", g.mod->getSaveDir() / "renders");
     g.mod->setSavedValue("render_file_extension", std::string(".mp4"));
     g.mod->setSavedValue("render_sfx_volume", 1.f);
     g.mod->setSavedValue("render_music_volume", 1.f);
@@ -415,7 +409,7 @@ $execute{
 
     g.mod->setSavedValue("render_codec", std::string("libx264"));
     #ifdef GEODE_IS_WINDOWS
-    g.mod->setSettingValue("ffmpeg_path", geode::dirs::getGameDir() / "ffmpeg.exe");
+    g.mod->setSettingValue<asp::fs::Path>("ffmpeg_path", geode::dirs::getGameDir() / "ffmpeg.exe");
     #endif
 
     g.mod->setSavedValue("render_record_audio", true);

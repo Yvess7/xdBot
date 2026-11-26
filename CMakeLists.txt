@@ -1,10 +1,23 @@
 cmake_minimum_required(VERSION 3.21)
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
+if (WIN32 AND CMAKE_GENERATOR STREQUAL "Ninja")
+    if (NOT DEFINED CMAKE_C_COMPILER)
+        set(CMAKE_C_COMPILER "clang")
+    endif()
+    if (NOT DEFINED CMAKE_CXX_COMPILER)
+        set(CMAKE_CXX_COMPILER "clang++")
+    endif()
+endif()
+
 project(xdBot2 VERSION 1.0.0)
+
+if (MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(WARNING "Pure MSVC cannot compile Geode v6 C++23 constexpr FileError (error C3615 in Geode/utils/file.hpp). Run 'geode build --ninja' with Clang instead.")
+endif()
  
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp

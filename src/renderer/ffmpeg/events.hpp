@@ -8,29 +8,32 @@ namespace ffmpeg::events {
 namespace impl {
 #define DEFAULT_RESULT_ERROR geode::Err("Event was not handled")
 
-    class CreateRecorderEvent : public geode::Event {
+    class CreateRecorderEvent : public geode::Event<CreateRecorderEvent, bool(CreateRecorderEvent*)> {
     public:
         CreateRecorderEvent() {m_ptr = nullptr;}
+        void post() { this->send(this); }
         void setPtr(void* ptr) {m_ptr = ptr;}
         void* getPtr() const {return m_ptr;}
     private:
         void* m_ptr;
     };
 
-    class DeleteRecorderEvent : public geode::Event {
+    class DeleteRecorderEvent : public geode::Event<DeleteRecorderEvent, bool(DeleteRecorderEvent*)> {
     public:
         DeleteRecorderEvent(void* ptr) {m_ptr = ptr;}
+        void post() { this->send(this); }
         void* getPtr() const {return m_ptr;}
     private:
         void* m_ptr;
     };
 
-    class InitRecorderEvent : public geode::Event {
+    class InitRecorderEvent : public geode::Event<InitRecorderEvent, bool(InitRecorderEvent*)> {
     public:
         InitRecorderEvent(void* ptr, const RenderSettings* settings) {
             m_ptr = ptr;
             m_renderSettings = settings;
         }
+        void post() { this->send(this); }
 
         void setResult(geode::Result<>&& result) {m_result = std::move(result);}
         geode::Result<> getResult() {return m_result;}
@@ -45,9 +48,10 @@ namespace impl {
         geode::Result<> m_result = DEFAULT_RESULT_ERROR;
     };
 
-    class StopRecorderEvent : public geode::Event {
+    class StopRecorderEvent : public geode::Event<StopRecorderEvent, bool(StopRecorderEvent*)> {
     public:
         StopRecorderEvent(void* ptr) {m_ptr = ptr;}
+        void post() { this->send(this); }
         void* getPtr() const {return m_ptr;}
     private:
         void* m_ptr;
@@ -55,10 +59,11 @@ namespace impl {
 
     struct Dummy {};
 
-    class GetWriteFrameFunctionEvent : public geode::Event {
+    class GetWriteFrameFunctionEvent : public geode::Event<GetWriteFrameFunctionEvent, bool(GetWriteFrameFunctionEvent*)> {
     public:
         using writeFrame_t = geode::Result<>(Dummy::*)(std::vector<uint8_t> const&);
         GetWriteFrameFunctionEvent() = default;
+        void post() { this->send(this); }
 
         void setFunction(writeFrame_t function) {m_function = function;}
         writeFrame_t getFunction() const {return m_function;}
@@ -66,9 +71,10 @@ namespace impl {
         writeFrame_t m_function;
     };
 
-    class CodecRecorderEvent : public geode::Event {
+    class CodecRecorderEvent : public geode::Event<CodecRecorderEvent, bool(CodecRecorderEvent*)> {
     public:
         CodecRecorderEvent() = default;
+        void post() { this->send(this); }
 
         void setCodecs(std::vector<std::string>&& codecs) {m_codecs = std::move(codecs);}
         const std::vector<std::string>& getCodecs() const {return m_codecs;}
@@ -76,47 +82,49 @@ namespace impl {
         std::vector<std::string> m_codecs;
     };
 
-    class MixVideoAudioEvent : public geode::Event {
+    class MixVideoAudioEvent : public geode::Event<MixVideoAudioEvent, bool(MixVideoAudioEvent*)> {
     public:
-        MixVideoAudioEvent(const std::filesystem::path& videoFile, const std::filesystem::path& audioFile, const std::filesystem::path& outputMp4File) {
+        MixVideoAudioEvent(const asp::fs::Path& videoFile, const asp::fs::Path& audioFile, const asp::fs::Path& outputMp4File) {
             m_videoFile = &videoFile;
             m_audioFile = &audioFile;
             m_outputMp4File = &outputMp4File;
         }
+        void post() { this->send(this); }
 
         void setResult(geode::Result<>&& result) {m_result = std::move(result);}
         geode::Result<> getResult() {return m_result;}
 
-        std::filesystem::path const& getVideoFile() const {return *m_videoFile;}
-        std::filesystem::path const& getAudioFile() const {return *m_audioFile;}
-        std::filesystem::path const& getOutputMp4File() const {return *m_outputMp4File;}
+        asp::fs::Path const& getVideoFile() const {return *m_videoFile;}
+        asp::fs::Path const& getAudioFile() const {return *m_audioFile;}
+        asp::fs::Path const& getOutputMp4File() const {return *m_outputMp4File;}
 
     private:
-        const std::filesystem::path* m_videoFile;
-        const std::filesystem::path* m_audioFile;
-        const std::filesystem::path* m_outputMp4File;
+        const asp::fs::Path* m_videoFile;
+        const asp::fs::Path* m_audioFile;
+        const asp::fs::Path* m_outputMp4File;
         geode::Result<> m_result = DEFAULT_RESULT_ERROR;
     };
 
-    class MixVideoRawEvent : public geode::Event {
+    class MixVideoRawEvent : public geode::Event<MixVideoRawEvent, bool(MixVideoRawEvent*)> {
     public:
-        MixVideoRawEvent(const std::filesystem::path& videoFile, const std::vector<float>& raw, const std::filesystem::path& outputMp4File) {
+        MixVideoRawEvent(const asp::fs::Path& videoFile, const std::vector<float>& raw, const asp::fs::Path& outputMp4File) {
             m_videoFile = &videoFile;
             m_raw = &raw;
             m_outputMp4File = &outputMp4File;
         }
+        void post() { this->send(this); }
 
         void setResult(const geode::Result<>& result) {m_result = geode::Result(result);}
         geode::Result<> getResult() {return m_result;}
 
-        std::filesystem::path const& getVideoFile() const {return *m_videoFile;}
+        asp::fs::Path const& getVideoFile() const {return *m_videoFile;}
         std::vector<float> const& getRaw() const {return *m_raw;}
-        std::filesystem::path const& getOutputMp4File() const {return *m_outputMp4File;}
+        asp::fs::Path const& getOutputMp4File() const {return *m_outputMp4File;}
 
     private:
-        const std::filesystem::path* m_videoFile;
+        const asp::fs::Path* m_videoFile;
         const std::vector<float>* m_raw;
-        const std::filesystem::path* m_outputMp4File;
+        const asp::fs::Path* m_outputMp4File;
         geode::Result<> m_result = DEFAULT_RESULT_ERROR;
     };
 #undef DEFAULT_RESULT_ERROR
@@ -220,7 +228,7 @@ public:
      * @warning The audio file is expected to contain stereo (dual-channel) audio. Using other formats might lead to unexpected results.
      * @warning The video file is expected to contain a single video stream. Only the first video stream will be copied.
      */
-    static geode::Result<> mixVideoAudio(std::filesystem::path const& videoFile, std::filesystem::path const& audioFile, std::filesystem::path const& outputMp4File) {
+    static geode::Result<> mixVideoAudio(asp::fs::Path const& videoFile, asp::fs::Path const& audioFile, asp::fs::Path const& outputMp4File) {
         impl::MixVideoAudioEvent mixEvent(videoFile, audioFile, outputMp4File);
         mixEvent.post();
         return mixEvent.getResult();
@@ -239,7 +247,7 @@ public:
      * @warning The raw audio data is expected to be stereo (dual-channel). Using mono or multi-channel audio might lead to issues.
      * @warning The video file is expected to contain a single video stream. Only the first video stream will be copied.
      */
-    static geode::Result<> mixVideoRaw(std::filesystem::path const& videoFile, const std::vector<float>& raw, std::filesystem::path const& outputMp4File) {
+    static geode::Result<> mixVideoRaw(asp::fs::Path const& videoFile, const std::vector<float>& raw, asp::fs::Path const& outputMp4File) {
         impl::MixVideoRawEvent mixEvent(videoFile, raw, outputMp4File);
         mixEvent.post();
         return mixEvent.getResult();

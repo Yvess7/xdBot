@@ -1,7 +1,7 @@
 #pragma once
 #include "../includes.hpp"
 
-class SaveMacroLayer : public geode::Popup<> {
+class SaveMacroLayer : public geode::Popup {
 
     TextInput* authorInput = nullptr;
     TextInput* descInput = nullptr;
@@ -11,7 +11,7 @@ class SaveMacroLayer : public geode::Popup<> {
 
 private:
 
-    bool setup() override {
+    bool setup() {
         Utils::setBackgroundColor(m_bgSprite);
 
         setTitle("Save Macro");
@@ -76,9 +76,9 @@ public:
         if (Global::get().macro.inputs.empty())
             return FLAlertLayer::create("Save Macro", "You can't save an <cl>empty</c> macro.", "Ok")->show();
 
-        std::filesystem::path path = Mod::get()->getSettingValue<std::filesystem::path>("macros_folder");
+        asp::fs::Path path = Mod::get()->getSettingValue<asp::fs::Path>("macros_folder");
 
-        if (!std::filesystem::exists(path)) {
+        if (!path.exists()) {
             if (!utils::file::createDirectoryAll(path).isOk())
                 return FLAlertLayer::create("Error", ("There was an error getting the folder \"" + path.string() + "\". ID: 10").c_str(), "Ok")->show();
         }
@@ -93,7 +93,7 @@ public:
         if (macroName == "")
             return FLAlertLayer::create("Save Macro", "Give a <cl>name</c> to the macro.", "Ok")->show();
 
-        std::filesystem::path path = Mod::get()->getSettingValue<std::filesystem::path>("macros_folder") / macroName;
+        asp::fs::Path path = Mod::get()->getSettingValue<asp::fs::Path>("macros_folder") / macroName;
         std::string author = authorInput->getString();
         std::string desc = descInput->getString();
 

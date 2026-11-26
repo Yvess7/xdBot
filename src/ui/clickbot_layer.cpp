@@ -8,9 +8,9 @@ void ClickbotLayer::updateLabels() {
 
 		ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);
 
-		std::string filename = settings.path.filename().string();
+		std::string filename = settings.path.filename().value_or(asp::fs::PathView{}).string();
 
-		if (!std::filesystem::exists(settings.path)) filename = "N/A";
+		if (!settings.path.exists()) filename = "N/A";
 
 		labels[i]->setString(filename.c_str());
 		labels[i]->limitLabelWidth(72.f, 1.f, 0.01f);
@@ -285,9 +285,9 @@ bool ClickbotLayer::setup() {
 	return true;
 }
 
-ClickSettingsLayer* ClickSettingsLayer::create(std::string button, geode::Popup<>* layer) {
+ClickSettingsLayer* ClickSettingsLayer::create(std::string button, geode::Popup* layer) {
 	ClickSettingsLayer* ret = new ClickSettingsLayer();
-	if (ret->initAnchored(250, 173, button, layer, Utils::getTexture().c_str())) {
+	if (ret->Popup::init(250, 173, Utils::getTexture().c_str()) && ret->setup(button, layer)) {
 		ret->autorelease();
 		return ret;
 	}
@@ -296,7 +296,7 @@ ClickSettingsLayer* ClickSettingsLayer::create(std::string button, geode::Popup<
 	return nullptr;
 }
 
-bool ClickSettingsLayer::setup(std::string button, geode::Popup<>* layer) {
+bool ClickSettingsLayer::setup(std::string button, geode::Popup* layer) {
 	cocos2d::CCPoint offset = (CCDirector::sharedDirector()->getWinSize() - m_mainLayer->getContentSize()) / 2;
     m_mainLayer->setPosition(m_mainLayer->getPosition() - offset);
     m_closeBtn->setPosition(m_closeBtn->getPosition() + offset);
@@ -312,9 +312,9 @@ bool ClickSettingsLayer::setup(std::string button, geode::Popup<>* layer) {
 
 	matjson::Value data = Mod::get()->getSavedValue<matjson::Value>(button);
 	settings = matjson::Serialize<ClickSetting>::from_json(data);
-	std::string filename = settings.path.filename().string();
+	std::string filename = settings.path.filename().value_or(asp::fs::PathView{}).string();
 
-	if (!std::filesystem::exists(settings.path)) filename = "N/A";
+	if (!settings.path.exists()) filename = "N/A";
 
 	CCScale9Sprite* bg = CCScale9Sprite::create("square02b_001.png", { 0, 0, 80, 80 });
 	bg->setColor({ 0,0,0 });
@@ -402,18 +402,23 @@ void ClickSettingsLayer::onSelectFile(CCObject*) {
 	textFilter.files = { "*.mp3", "*.ogg" };
 	fileOptions.filters.push_back(textFilter);
 
-	file::pick(file::PickMode::OpenFile, { Mod::get()->getResourcesDir(), { textFilter } }).listen([this](Result<std::filesystem::path>* res) {
-		if (res->isOk()) {
-			std::filesystem::path path = res->unwrapOrDefault();
+	m_pickTask.spawn(
+		file::pick(file::PickMode::OpenFile, { Mod::get()->getResourcesDir(), { textFilter } }),
+		[this](file::PickResult res) {
+			if (res.isOk()) {
+				if (auto pathOpt = res.unwrap(); pathOpt.has_value()) {
+					asp::fs::Path path = std::move(pathOpt.value());
 
-			filenameLabel->setString(path.filename().string().c_str());
+					filenameLabel->setString(path.filename().value_or(asp::fs::PathView{}).string().c_str());
 
-			settings.path = path;
-			saveSettings();
+					settings.path = path;
+					saveSettings();
 
-			static_cast<ClickbotLayer*>(clickbotLayer)->updateLabels();
+					static_cast<ClickbotLayer*>(clickbotLayer)->updateLabels();
+				}
+			}
 		}
-		});
+	);
 }
 
 void ClickSettingsLayer::onRestore(CCObject*) {
@@ -427,9 +432,9 @@ void ClickSettingsLayer::onRestore(CCObject*) {
 
 	settings.disabled = false;
 	
-	std::filesystem::path path = Mod::get()->getResourcesDir() / fmt::format("default_{}.mp3", button);
+	asp::fs::Path path = Mod::get()->getResourcesDir() / fmt::format("default_{}.mp3", button);
 
-	filenameLabel->setString(path.filename().string().c_str());
+	filenameLabel->setString(path.filename().value_or(asp::fs::PathView{}).string().c_str());
 
 	settings.path = path;
 	saveSettings();

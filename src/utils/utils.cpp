@@ -88,10 +88,10 @@ std::string Utils::toLower(std::string str) {
     return str;
 }
 
-std::time_t Utils::getFileCreationTime(const std::filesystem::path& path) {
+std::time_t Utils::getFileCreationTime(const asp::fs::Path& path) {
 #ifdef GEODE_IS_WINDOWS
     HANDLE hFile = CreateFileW(
-        path.wstring().c_str(),
+        path.native().c_str(),
         GENERIC_READ,
         FILE_SHARE_READ,
         NULL,
@@ -118,7 +118,7 @@ std::time_t Utils::getFileCreationTime(const std::filesystem::path& path) {
 
     return ull.QuadPart / 10000000ULL - 11644473600ULL;
 #endif
-    std::time_t ret;
+    std::time_t ret = 0;
     return ret;
 }
 
@@ -182,7 +182,7 @@ std::string Utils::getSimplifiedString(std::string str) {
     return str;
 }
 
-void Utils::setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg) {
+void Utils::setBackgroundColor(cocos2d::CCNodeRGBA* bg) {
     cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color");
 
 	if (color == ccc3(51, 68, 153))

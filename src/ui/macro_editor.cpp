@@ -1,31 +1,9 @@
 #include "macro_editor.hpp"
 #include "record_layer.hpp"
 
-#include <Geode/modify/CCEGLView.hpp>
 #include <Geode/modify/FLAlertLayer.hpp>
 
 MacroEditLayer* editLayer = nullptr;
-
-#ifdef GEODE_IS_WINDOWS
-
-class $modify(CCEGLView) {
-    void onGLFWMouseMoveCallBack(GLFWwindow* v1, double v2, double v3) {
-        CCEGLView::onGLFWMouseMoveCallBack(v1, v2, v3);
-
-        if (!editLayer) return;
-
-        CCScene* scene = CCDirector::get()->getRunningScene();
-        if (MacroEditLayer* layer = scene->getChildByType<MacroEditLayer>(0))
-            editLayer = layer;
-        else
-            return;
-
-        editLayer->updateHover(getMousePos());
-        
-    }
-};
-
-#endif
 
 class $modify(FLAlertLayer) {
 
@@ -115,6 +93,17 @@ void MacroEditLayer::updateHover(cocos2d::CCPoint pos) {
 
 bool MacroEditLayer::setup() {
     Utils::setBackgroundColor(m_bgSprite);
+
+#ifdef GEODE_IS_WINDOWS
+    m_mouseMoveListener = geode::MouseMoveEvent().listen([this](int32_t, int32_t) {
+        if (CCScene* scene = CCDirector::get()->getRunningScene()) {
+            if (scene->getChildByType<MacroEditLayer>(0) == this) {
+                this->updateHover(geode::cocos::getMousePos());
+            }
+        }
+        return geode::ListenerResult::Propagate;
+    });
+#endif
     
     CCMenu* menu = CCMenu::create();
     menu->setID("main-menu");
@@ -240,9 +229,16 @@ bool MacroEditLayer::setup() {
     menu->addChild(lbl);
 
     pageInput = TextInput::create(36, "0");
-    pageInput->getInputNode()->setAllowedChars("0123456789");
-    pageInput->getInputNode()->setMaxLabelLength(5);
-    pageInput->getInputNode()->setDelegate(this);
+    pageInput->setFilter("0123456789");
+    pageInput->setNumericMode(true);
+    pageInput->setMaxCharCount(5);
+    pageInput->setCallback([this](std::string const& text) {
+        if (text.empty()) return;
+        int page = geode::utils::numFromString<int>(text).unwrapOr(0);
+        if (page <= 0) return;
+        this->loadPage(page);
+        this->reSelectInput();
+    });
     pageInput->setPosition({23.5, 91});
     pageInput->setScale(0.55f);
     menu->addChild(pageInput);
@@ -265,9 +261,14 @@ bool MacroEditLayer::setup() {
     frameInput = TextInput::create(70, "236");
     frameInput->setPosition({xPos + 91, yPos});
     frameInput->setScale(0.625f);
-    frameInput->getInputNode()->setAllowedChars("0123456789");
-    frameInput->getInputNode()->setMaxLabelLength(8);
-    frameInput->getInputNode()->setDelegate(this);
+    frameInput->setFilter("0123456789");
+    frameInput->setNumericMode(true);
+    frameInput->setMaxCharCount(8);
+    frameInput->setCallback([this](std::string const& text) {
+        if (text.empty()) return;
+        int frame = geode::utils::numFromString<int>(text).unwrapOr(0);
+        this->changeSelectedInputFrame(frame, false);
+    });
     selectedInputMenu->addChild(frameInput);
 
     spr = CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png");
@@ -534,33 +535,6 @@ InputText MacroEditLayer::getInputText(input input) {
     };
 
     return ret;
-}
-
-void MacroEditLayer::textChanged(CCTextInputNode* input) {
-    if (!input || !editLayer) return;
-
-    std::string text = input->getString();
-
-    if (text == "") return;
-
-    if (input == editLayer->pageInput->getInputNode()) {
-        int page = std::stoi(text);
-
-        if (page <= 0) return;
-
-        editLayer->loadPage(page);
-        editLayer->reSelectInput();
-
-        return;
-    }
-
-    if (input == editLayer->frameInput->getInputNode()) {
-        int frame = std::stoi(text);
-
-        editLayer->changeSelectedInputFrame(frame, false);
-
-        return;
-    }
 }
 
 void MacroEditLayer::updatePageInputs(int page) {
@@ -886,11 +860,9 @@ void MacroEditLayer::onSave(CCObject*) {
 
             onClose(nullptr);
 
-            CCArray* children = CCDirector::sharedDirector()->getRunningScene()->getChildren();
-            CCObject* child;
-            CCARRAY_FOREACH(children, child) {
+            for (CCNode* child : CCDirector::sharedDirector()->getRunningScene()->getChildrenExt()) {
                 if (RecordLayer* layer = typeinfo_cast<RecordLayer*>(child)) {
-                    layer->keyBackClicked();
+                    layer->onClose(nullptr);
                     break;
                 }
             }
@@ -899,9 +871,7 @@ void MacroEditLayer::onSave(CCObject*) {
             MacroEditLayer::open(true);
 
             Loader::get()->queueInMainThread([] {
-                CCArray* children = CCDirector::sharedDirector()->getRunningScene()->getChildren();
-                CCObject* child;
-                CCARRAY_FOREACH(children, child) {
+                for (CCNode* child : CCDirector::sharedDirector()->getRunningScene()->getChildrenExt()) {
                     if (MacroEditLayer* layer = typeinfo_cast<MacroEditLayer*>(child)) {
                         editLayer = layer;
                         break;
@@ -953,15 +923,13 @@ void MacroEditLayer::onClear(CCObject*) {
 }
 
 void MacroEditLayer::onMerge(CCObject*) {
-    geode::Popup<>* layer = nullptr;
+    geode::Popup* layer = nullptr;
     if (Global::get().layer)
-        layer = typeinfo_cast<geode::Popup<>*>(Global::get().layer);
+        layer = typeinfo_cast<geode::Popup*>(Global::get().layer);
     else {
-        CCArray* children = CCDirector::sharedDirector()->getRunningScene()->getChildren();
-        CCObject* child;
-        CCARRAY_FOREACH(children, child) {
+        for (CCNode* child : CCDirector::sharedDirector()->getRunningScene()->getChildrenExt()) {
             if (typeinfo_cast<RecordLayer*>(child)) {
-                layer = typeinfo_cast<geode::Popup<>*>(child);
+                layer = typeinfo_cast<geode::Popup*>(child);
                 break;
             }
         }

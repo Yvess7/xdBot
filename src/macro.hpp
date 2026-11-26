@@ -59,9 +59,9 @@ public:
 
     static void updateTPS();
 
-    static bool loadXDFile(std::filesystem::path path);
+    static bool loadXDFile(asp::fs::Path path);
 
-    static Macro XDtoGDR(std::filesystem::path path);
+    static Macro XDtoGDR(asp::fs::Path path);
 
     static void resetVariables();
 
@@ -134,6 +134,7 @@ struct PlayerData {
     double m_groundYVelocity;
     double m_yVelocityRelated;
     double m_scaleXRelated3;
+    bool m_collidingBetweenSteps;
     double m_scaleXRelated4;
     double m_scaleXRelated5;
     bool m_isCollidingWithSlope;
@@ -274,10 +275,7 @@ struct PlayerData {
     int m_followRelated;
     float m_unk838;
     int m_stateOnGround;
-    unsigned char m_stateUnk;
-    unsigned char m_stateNoStickX;
-    unsigned char m_stateNoStickY;
-    unsigned char m_stateUnk2;
+    float m_unusedFloatA80;
     int m_stateBoostX;
     int m_stateBoostY;
     int m_maybeStateForce2;
@@ -293,6 +291,7 @@ struct PlayerData {
     bool m_isOnIce;
     double m_physDeltaRelated;
     bool m_isOnGround4;
+    bool m_wasCollidingTopOrBottom;
     int m_maybeSlidingTime;
     double m_maybeSlidingStartTime;
     double m_changedDirectionsTime;

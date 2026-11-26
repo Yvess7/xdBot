@@ -50,10 +50,10 @@ void Macro::autoSave(GJGameLevel* level, int number) {
     if (!level) return;
 
     std::string levelname = level->m_levelName;
-    std::filesystem::path autoSavesPath = Mod::get()->getSettingValue<std::filesystem::path>("autosaves_folder");
-    std::filesystem::path path = autoSavesPath / fmt::format("autosave_{}_{}", levelname, number);
+    asp::fs::Path autoSavesPath = Mod::get()->getSettingValue<asp::fs::Path>("autosaves_folder");
+    asp::fs::Path path = autoSavesPath / fmt::format("autosave_{}_{}", levelname, number);
 
-    if (!std::filesystem::exists(autoSavesPath)) return;
+    if (!autoSavesPath.exists()) return;
 
     std::string username = GJAccountManager::sharedState() != nullptr ? GJAccountManager::sharedState()->m_username : "";
     int result = Macro::save(username, fmt::format("AutoSave {} in level {}", number, levelname), path.string());
@@ -70,16 +70,18 @@ void Macro::tryAutosave(GJGameLevel* level, CheckpointObject* cp) {
     if (!g.checkpoints.contains(cp)) return;
     if (g.checkpoints[cp].frame < g.lastAutoSaveFrame) return;
 
-    std::filesystem::path autoSavesPath = g.mod->getSettingValue<std::filesystem::path>("autosaves_folder");
+    asp::fs::Path autoSavesPath = g.mod->getSettingValue<asp::fs::Path>("autosaves_folder");
 
-    if (!std::filesystem::exists(autoSavesPath))
+    if (!autoSavesPath.exists())
         return log::debug("Failed to access auto saves path.");
 
     std::string levelname = level->m_levelName;
-    std::filesystem::path path = autoSavesPath / fmt::format("autosave_{}_{}", levelname, g.currentSession);
-    std::error_code ec;
-    std::filesystem::remove(path.string() + ".gdr", ec); // Remove previous save
-    if (ec) log::warn("Failed to remove previous autosave");
+    asp::fs::Path path = autoSavesPath / fmt::format("autosave_{}_{}", levelname, g.currentSession);
+    asp::fs::Path gdrPath(path.string() + ".gdr");
+    if (asp::fs::exists(gdrPath)) {
+        if (auto res = asp::fs::remove(gdrPath); res.isErr())
+            log::warn("Failed to remove previous autosave");
+    }
 
     autoSave(level, g.currentSession);
 
@@ -148,7 +150,7 @@ int Macro::save(std::string author, std::string desc, std::string path, bool jso
 
     int iterations = 0;
 
-    while (std::filesystem::exists(path + extension)) {
+    while (asp::fs::exists(asp::fs::Path(path + extension))) {
         iterations++;
 
         if (iterations > 1) {
@@ -167,12 +169,12 @@ int Macro::save(std::string author, std::string desc, std::string path, bool jso
     g.macro.description = desc;
     g.macro.duration = g.macro.inputs.back().frame / g.macro.framerate;
 
-    std::wstring widePath = Utils::widen(path);
+    auto nativePath = asp::fs::Path(path).nativeResult();
 
-    if (widePath == L"Widen Error")
+    if (nativePath.isErr())
         return 30;
 
-    std::ofstream f(widePath, std::ios::binary);
+    std::ofstream f(nativePath.unwrap(), std::ios::binary);
 
     if (!f)
         f.open(path, std::ios::binary);
@@ -199,7 +201,7 @@ int Macro::save(std::string author, std::string desc, std::string path, bool jso
     return 0;
 }
 
-bool Macro::loadXDFile(std::filesystem::path path) {
+bool Macro::loadXDFile(asp::fs::Path path) {
 
     Macro newMacro = Macro::XDtoGDR(path);
     if (newMacro.description == "fail")
@@ -209,14 +211,14 @@ bool Macro::loadXDFile(std::filesystem::path path) {
     return true;
 }
 
-Macro Macro::XDtoGDR(std::filesystem::path path) {
+Macro Macro::XDtoGDR(asp::fs::Path path) {
 
     Macro newMacro;
     newMacro.author = "N/A";
     newMacro.description = "N/A";
     newMacro.gameVersion = GEODE_GD_VERSION;
 
-    std::ifstream file(Utils::widen(path.string()));
+    std::ifstream file(path.native());
     std::string line;
 
     if (!file.is_open()) {
