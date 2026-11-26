@@ -246,8 +246,9 @@
 		]
 	},
 	"links": {
-		"source": "https://github.com/ZiLko/xdBot",
-		"community": "https://discord.gg/w6yvdzVzBd"
+		"homepage": "https://yves.moe",
+		"source": "https://github.com/Yvess7/xdBot"
+
 	},
 	"tags": [
 		"gameplay",

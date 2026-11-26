@@ -1,6 +1,6 @@
 # v2.5.Yves(0)
 
-* Ported mod from geode 4.4.0 to 6.0.0 by Yves
+* Ported mod from geode 4.4.0 to 6.0.0 by Yves7
 
 # v2.4.1
 

@@ -2,6 +2,8 @@
 
 <cl>xdBot</c> is a simple botting tool designed to be easy for anyone to use; intended for <cg>showcases</c>.
 
+<cr>The ogs Developer has descontinued the support for this mod, thats why I migrated by myself to Geode 6.0.0</c> <cl>- Yves </c>
+
 # Features
 
  * Basic ClickBot.
