@@ -4,6 +4,8 @@
 
 <cr>The ogs Developer has descontinued the support for this mod, thats why I migrated by myself to Geode 6.0.0</c> <cl>- Yves </c>
 
+if mod crashesh pls send my the logs to <cp>minaatozzaki</c> on discord
+
 # Features
 
  * Basic ClickBot.

@@ -1,11 +1,12 @@
 # v3.0
 
 * Package name changed to avoid bugs on previous versions. 
-* other forks of xdbot changed the way that the mod read the macros making the game crash, I fixed that (hope so)
+* Other forks of xdbot changed the way the mod reads macros causing the game crash, I fixed that (hope so).
+* Android version doesn't work for now, this release is only stable only for windows.
 
 # v2.5.Yves(0)
 
-* Ported mod from geode 4.4.0 to 6.0.0 by Yves7
+* Ported mod from geode 4.4.0 to 6.0.0 by Yves7.
 
 # v2.4.1
 
