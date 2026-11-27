@@ -7,7 +7,10 @@
 	"version": "3.0.0",
 	"id": "yves.xdbot",
 	"name": "xdBot",
-	"developer": "Zilko, Yves",
+	"developers": [
+		"Zilkos",
+		"yves"
+	 ],
 	"description": "Best Free Bot fr",
 	"settings": {
 		"button-setting": {
