@@ -4,10 +4,10 @@
 		"win": "2.2091",
 		"android": "2.2091"
 	},
-	"version": "2.5.0",
-	"id": "zilko.xdbot",
+	"version": "3.0",
+	"id": "yves.xdbot",
 	"name": "xdBot",
-	"developer": "Zilko",
+	"developer": "Zilko, Yves",
 	"description": "Best Free Bot fr",
 	"settings": {
 		"button-setting": {

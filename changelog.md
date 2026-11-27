@@ -1,3 +1,8 @@
+# v3.0
+
+* Package name changed to avoid bugs on previous versions. 
+* other forks of xdbot changed the way that the mod read the macros making the game crash, I fixed that (hope so)
+
 # v2.5.Yves(0)
 
 * Ported mod from geode 4.4.0 to 6.0.0 by Yves7

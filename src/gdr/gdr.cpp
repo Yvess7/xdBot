@@ -38,9 +38,9 @@ std::vector<std::string> splitByChar(std::string str, char splitChar) {
 }
 
 geode::prelude::VersionInfo getVersion(std::vector<std::string> nums) {
-    size_t major = geode::utils::numFromString<int>(nums[0]).unwrapOr(-1);
-    size_t minor = geode::utils::numFromString<int>(nums[1]).unwrapOr(-1);
-    size_t patch = geode::utils::numFromString<int>(nums[2]).unwrapOr(-1);
+    size_t major = nums.size() > 0 ? geode::utils::numFromString<int>(nums[0]).unwrapOr(0) : 0;
+    size_t minor = nums.size() > 1 ? geode::utils::numFromString<int>(nums[1]).unwrapOr(0) : 0;
+    size_t patch = nums.size() > 2 ? geode::utils::numFromString<int>(nums[2]).unwrapOr(0) : 0;
     
     geode::prelude::VersionInfo ret(major, minor, patch);
 
